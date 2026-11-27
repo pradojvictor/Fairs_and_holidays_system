@@ -1,6 +1,7 @@
 // Arquivo: src/pages/PublicDashboard.jsx
 import { useState, useEffect } from 'react';
 import { fetchGistData, login, logout } from '../../services/githubApi';
+import Gaveta from './Gaveta';
 import './index.css';
 
 export default function PublicDashboard() {
@@ -88,6 +89,13 @@ export default function PublicDashboard() {
   };
 
   const selectedDayEvents = selectedDay ? getEventsForDay(selectedDay) : [];
+
+  // A linha que aparece com a gaveta fechada.
+  const resumoDoDia = selectedDay === null
+    ? 'Selecione um dia no calendário para ver os detalhes.'
+    : selectedDayEvents.length === 0
+      ? (isSuper ? 'Ninguém de folga hoje.' : 'Você tem expediente normal hoje.')
+      : (isSuper ? `${selectedDayEvents.length} funcionário(s) ausente(s) hoje.` : `Você tem ${selectedDayEvents[0].type.toUpperCase()} registrada hoje!`);
 
   const currentMonthEvents = myEvents.filter(e => {
     const start = new Date(`${e.startDate}T12:00:00`);
@@ -246,120 +254,99 @@ export default function PublicDashboard() {
         </div>
       </div>
 
-      <div className={`mobile-half-drawer ${isExpanded ? 'expanded' : ''}`}>
-        <div className="drawer-header-clickable" onClick={() => setIsExpanded(!isExpanded)}>
-          <div className="drawer-handle"></div>
-          <div className="drawer-title-row">
-            <h3 className="drawer-date-title">
-              {selectedDay ? `${selectedDay} de ${monthName}` : `Resumo de ${monthNameCapitalized}`}
-            </h3>
-            <button className="btn-expand-drawer">
-              {isExpanded ? 'Ocultar ▲' : 'Ver Detalhes ▼'}
-            </button>
-          </div>
-          {!isExpanded && (
-            <p className="drawer-summary">
-              {selectedDay === null
-                ? 'Selecione um dia no calendário para ver os detalhes.'
-                : selectedDayEvents.length === 0
-                  ? (isSuper ? 'Ninguém de folga hoje.' : 'Você tem expediente normal hoje.')
-                  : (isSuper ? `${selectedDayEvents.length} funcionário(s) ausente(s) hoje.` : `Você tem ${selectedDayEvents[0].type.toUpperCase()} registrada hoje!`)
-              }
-            </p>
+      <Gaveta
+        aberta={isExpanded}
+        onMudar={setIsExpanded}
+        titulo={selectedDay ? `${selectedDay} de ${monthName}` : `Resumo de ${monthNameCapitalized}`}
+        resumo={resumoDoDia}
+      >
+        {selectedDay && (
+          <>
+            <h4 className="drawer-section-title">Neste dia ({selectedDay}):</h4>
+            <div className="compact-event-list-spaced">
+              {selectedDayEvents.length === 0 ? (
+                <p className="empty-msg-drawer">{isSuper ? 'Equipe completa.' : 'Sem ausências agendadas. Dia normal de trabalho.'}</p>
+              ) : (
+                selectedDayEvents.map(ev => {
+                  const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
+                  const cargo = dbData.professions.find(p => p.id === pro.professionId)?.name || 'Geral';
+                  return (
+                    <div key={ev.id} className="compact-row dynamic-height">
+                      <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
+                      <div className="pro-info-box">
+                        <div className="pro-main-line">
+                          <span className="pro-name-dashPublic">{isSuper ? pro.name : "Sua Escala"}</span>
+                          <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
+                        </div>
+                        <div className="pro-sub-line">
+                          {cargo} • {pro.shift === 'dia_todo' ? 'Dia Todo' : pro.shift}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )}
+
+        <h4 className="drawer-section-title">{isSuper ? `Visão da Equipe - ${monthNameCapitalized}` : `Minha Visão de ${monthNameCapitalized}:`}</h4>
+        <div className="compact-event-list-spaced">
+          {currentMonthEvents.length === 0 ? (
+            <p className="empty-msg-drawer">Nenhuma folga ou férias programada para este mês.</p>
+          ) : (
+            currentMonthEvents.map(ev => {
+              const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
+              return (
+                <div key={`month-${ev.id}`} className="compact-row dynamic-height">
+                  <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
+                  <div className="pro-info-box">
+                    <div className="pro-main-line">
+                      <span className="pro-name-dashPublic">{isSuper ? pro.name : "Ausência Agendada"}</span>
+                      <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
+                    </div>
+                    <div className="pro-sub-line bold-dark">
+                      {formatPeriod(ev.startDate, ev.endDate)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
+        
+        <h4 className="drawer-section-title">{isSuper ? `Histórico Anual da Equipe (${year})` : `Meu Histórico Anual (${year}):`}</h4>
+        <div className="compact-event-list">
+          {currentYearEvents.length === 0 ? (
+            <p className="empty-msg-drawer">Nenhum registro encontrado para este ano.</p>
+          ) : (
+            currentYearEvents.map(ev => {
+              const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
+              const isPast = new Date(`${ev.endDate}T23:59:59`) < new Date();
 
-        {isExpanded && (
-          <div className="drawer-content">
-            {selectedDay && (
-              <>
-                <h4 className="drawer-section-title">Neste dia ({selectedDay}):</h4>
-                <div className="compact-event-list-spaced">
-                  {selectedDayEvents.length === 0 ? (
-                    <p className="empty-msg-drawer">{isSuper ? 'Equipe completa.' : 'Sem ausências agendadas. Dia normal de trabalho.'}</p>
-                  ) : (
-                    selectedDayEvents.map(ev => {
-                      const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
-                      const cargo = dbData.professions.find(p => p.id === pro.professionId)?.name || 'Geral';
-                      return (
-                        <div key={ev.id} className="compact-row dynamic-height">
-                          <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
-                          <div className="pro-info-box">
-                            <div className="pro-main-line">
-                              <span className="pro-name-dashPublic">{isSuper ? pro.name : "Sua Escala"}</span>
-                              <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
-                            </div>
-                            <div className="pro-sub-line">
-                              {cargo} • {pro.shift === 'dia_todo' ? 'Dia Todo' : pro.shift}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
+              return (
+                <div key={`year-${ev.id}`} className={`compact-row dynamic-height ${isPast ? 'past-event' : ''}`}>
+                  <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
+                  <div className="pro-info-box">
+                    <div className="pro-main-line">
+                      <span className="pro-name-dashPublic">{isSuper ? pro.name : "Ausência"}</span>
+                      <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
+                    </div>
+                    <div className="pro-sub-line bold-dark">
+                      {formatAnnualPeriod(ev.startDate, ev.endDate)}
+                    </div>
+                    {ev.type === 'folga' && ev.reason && (
+                      <div className="pro-reason-text">
+                        Motivo: {ev.reason}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </>
-            )}
-
-            <h4 className="drawer-section-title">{isSuper ? `Visão da Equipe - ${monthNameCapitalized}` : `Minha Visão de ${monthNameCapitalized}:`}</h4>
-            <div className="compact-event-list-spaced">
-              {currentMonthEvents.length === 0 ? (
-                <p className="empty-msg-drawer">Nenhuma folga ou férias programada para este mês.</p>
-              ) : (
-                currentMonthEvents.map(ev => {
-                  const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
-                  return (
-                    <div key={`month-${ev.id}`} className="compact-row dynamic-height">
-                      <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
-                      <div className="pro-info-box">
-                        <div className="pro-main-line">
-                          <span className="pro-name-dashPublic">{isSuper ? pro.name : "Ausência Agendada"}</span>
-                          <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
-                        </div>
-                        <div className="pro-sub-line bold-dark">
-                          {formatPeriod(ev.startDate, ev.endDate)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-            
-            <h4 className="drawer-section-title">{isSuper ? `Histórico Anual da Equipe (${year})` : `Meu Histórico Anual (${year}):`}</h4>
-            <div className="compact-event-list">
-              {currentYearEvents.length === 0 ? (
-                <p className="empty-msg-drawer">Nenhum registro encontrado para este ano.</p>
-              ) : (
-                currentYearEvents.map(ev => {
-                  const pro = dbData.professionals.find(p => p.id === ev.professionalId) || loggedInUser;
-                  const isPast = new Date(`${ev.endDate}T23:59:59`) < new Date();
-
-                  return (
-                    <div key={`year-${ev.id}`} className={`compact-row dynamic-height ${isPast ? 'past-event' : ''}`}>
-                      <div className="pro-color-bar" style={{ backgroundColor: pro.baseColor }}></div>
-                      <div className="pro-info-box">
-                        <div className="pro-main-line">
-                          <span className="pro-name-dashPublic">{isSuper ? pro.name : "Ausência"}</span>
-                          <span className={`type-tag ${ev.type}`}>{ev.type === 'ferias' ? 'FÉRIAS' : ev.type === 'folga' ? 'FOLGA' : 'ATESTADO'}</span>
-                        </div>
-                        <div className="pro-sub-line bold-dark">
-                          {formatAnnualPeriod(ev.startDate, ev.endDate)}
-                        </div>
-                        {ev.type === 'folga' && ev.reason && (
-                          <div className="pro-reason-text">
-                            Motivo: {ev.reason}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+              );
+            })
+          )}
+        </div>
+      </Gaveta>
     </div>
   );
 }
